@@ -82,6 +82,7 @@ const NAV = [
   { id: "maps", icon: "◈", label: "MAPs" },
   { id: "conflicts", icon: "⚡", label: "Conflicts" },
   { id: "departments", icon: "◉", label: "Departments" },
+  { id: "qa", icon: "◎", label: "Q&A" },
 ];
 
 const Sidebar = ({ active, onChange, conflictCount }) => (
@@ -454,7 +455,61 @@ const ConflictsPage = ({ onCount }) => {
     </div>
   );
 };
+const QAPage = () => {
+  const [messages, setMessages] = useState([
+    { role: "assistant", text: "Hi! Ask me anything about your regulations. e.g. 'What changed in KYC norms?' or 'Which MAPs are overdue?'" }
+  ]);
+  const [input, setInput] = useState("");
+  const [loading, setLoading] = useState(false);
 
+  const ask = async () => {
+    if (!input.trim()) return;
+    const question = input;
+    setInput("");
+    setMessages(m => [...m, { role: "user", text: question }]);
+    setLoading(true);
+    try {
+      const res = await fetch(`${API}/qa`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question })
+      });
+      const data = await res.json();
+      setMessages(m => [...m, { role: "assistant", text: data.answer }]);
+    } catch {
+      setMessages(m => [...m, { role: "assistant", text: "Backend error. Make sure the server is running." }]);
+    }
+    setLoading(false);
+  };
+
+  return (
+    <div className="fade-in">
+      <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 4 }}>Regulatory Q&A</div>
+      <div style={{ fontSize: 13, color: C.muted, marginBottom: 20 }}>Ask anything about your regulations, MAPs, or compliance status</div>
+      <Card style={{ marginBottom: 16, minHeight: 400, display: "flex", flexDirection: "column" }}>
+        <div style={{ flex: 1, overflowY: "auto", maxHeight: 400, marginBottom: 16 }}>
+          {messages.map((m, i) => (
+            <div key={i} style={{ marginBottom: 12, display: "flex", justifyContent: m.role === "user" ? "flex-end" : "flex-start" }}>
+              <div style={{ maxWidth: "80%", padding: "10px 14px", borderRadius: 10, background: m.role === "user" ? C.accent + "22" : C.surface, border: `1px solid ${m.role === "user" ? C.accent + "44" : C.border}`, fontSize: 13, lineHeight: 1.6, color: m.role === "user" ? C.accent : C.text }}>
+                {m.text}
+              </div>
+            </div>
+          ))}
+          {loading && <div style={{ color: C.muted, fontSize: 13, display: "flex", alignItems: "center", gap: 8 }}><Spinner /> Thinking...</div>}
+        </div>
+        <div style={{ display: "flex", gap: 8 }}>
+          <input value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => e.key === "Enter" && ask()}
+            placeholder="e.g. What changed in KYC norms this quarter?"
+            style={{ flex: 1, background: C.surface, border: `1px solid ${C.border}`, borderRadius: 8, color: C.text, padding: "10px 14px", fontFamily: "Space Grotesk", fontSize: 13, outline: "none" }} />
+          <button onClick={ask} disabled={loading}
+            style={{ background: C.accent, color: "#000", border: "none", borderRadius: 8, padding: "10px 20px", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
+            Ask
+          </button>
+        </div>
+      </Card>
+    </div>
+  );
+};
 // ─── Departments ──────────────────────────────────────────────────────────────
 const DepartmentsPage = () => {
   const [stats, setStats] = useState(null);
@@ -528,6 +583,7 @@ export default function App() {
             {page === "maps" && <MAPsPage refresh={refreshKey} />}
             {page === "conflicts" && <ConflictsPage onCount={setConflictCount} />}
             {page === "departments" && <DepartmentsPage />}
+            {page === "qa" && <QAPage />}
           </div>
         </div>
       </div>
