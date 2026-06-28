@@ -1,7 +1,11 @@
 import { useState, useEffect, useCallback } from "react";
 
 const API = "http://localhost:8000/api";
-
+const USERS = {
+  "admin": { password: "admin123", role: "Admin", dept: "All" },
+  "compliance": { password: "comp123", role: "Department Head", dept: "Compliance" },
+  "itsecurity": { password: "it123", role: "Department Head", dept: "IT Security" },
+};
 // ─── Design tokens ──────────────────────────────────────────────────────────
 const C = {
   bg: "#0a0e1a",
@@ -83,6 +87,7 @@ const NAV = [
   { id: "conflicts", icon: "⚡", label: "Conflicts" },
   { id: "departments", icon: "◉", label: "Departments" },
   { id: "qa", icon: "◎", label: "Q&A" },
+  { id: "audit", icon: "◫", label: "Audit Log" },
 ];
 
 const Sidebar = ({ active, onChange, conflictCount }) => (
@@ -152,7 +157,30 @@ const Dashboard = ({ stats }) => {
           </Card>
         ))}
       </div>
-
+        {/* Deadline Heatmap */}
+      <Card style={{ marginBottom: 20 }}>
+        <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 16 }}>Deadline Heatmap</div>
+        {stats.department_scores?.filter(d => d.total > 0).length === 0 ?
+          <div style={{ color: C.muted, fontSize: 13 }}>No MAPs yet.</div> :
+          <div style={{ display: "grid", gap: 8 }}>
+            {stats.department_scores?.filter(d => d.total > 0).map(d => {
+              const pct = d.total > 0 ? (d.completed / d.total) * 100 : 0;
+              const heat = pct >= 80 ? C.green : pct >= 40 ? C.yellow : C.red;
+              return (
+                <div key={d.name} style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                  <div style={{ width: 120, fontSize: 12, color: C.muted }}>{d.name}</div>
+                  <div style={{ flex: 1, height: 24, background: C.border, borderRadius: 4, overflow: "hidden" }}>
+                    <div style={{ height: "100%", width: `${Math.max(pct, 3)}%`, background: heat, borderRadius: 4, transition: "width 0.8s ease", display: "flex", alignItems: "center", paddingLeft: 8 }}>
+                      <span style={{ fontSize: 11, color: "#000", fontWeight: 600 }}>{Math.round(pct)}%</span>
+                    </div>
+                  </div>
+                  <div style={{ fontSize: 11, color: C.muted, width: 60, textAlign: "right" }}>{d.completed}/{d.total} done</div>
+                </div>
+              );
+            })}
+          </div>
+        }
+      </Card>
       {/* Department health */}
       <Card>
         <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 16, color: C.text }}>Department Health Scores</div>
@@ -455,6 +483,42 @@ const ConflictsPage = ({ onCount }) => {
     </div>
   );
 };
+const AuditPage = () => {
+  const [logs, setLogs] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetch(`${API}/audit-logs`)
+      .then(r => r.json())
+      .then(data => { setLogs(data); setLoading(false); })
+      .catch(() => setLoading(false));
+  }, []);
+
+  const actionColor = (a) => ({ INGEST: C.accent, UPDATE_MAP: C.green, RESOLVE_CONFLICT: C.purple }[a] || C.muted);
+
+  return (
+    <div className="fade-in">
+      <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 4 }}>Audit Log</div>
+      <div style={{ fontSize: 13, color: C.muted, marginBottom: 20 }}>Tamper-proof record of all system actions</div>
+      <Card>
+        {loading ? <div style={{ color: C.muted, display: "flex", gap: 8 }}><Spinner /> Loading...</div> :
+          logs.length === 0 ? <div style={{ color: C.muted, fontSize: 13 }}>No audit logs yet. Ingest a circular to begin.</div> :
+          <div style={{ display: "grid", gap: 8 }}>
+            {logs.map(l => (
+              <div key={l.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 14px", background: C.surface, borderRadius: 8, border: `1px solid ${C.border}` }}>
+                <Badge label={l.action} color={actionColor(l.action)} />
+                <div style={{ flex: 1, fontSize: 13, color: C.text }}>{l.description}</div>
+                <div style={{ fontSize: 11, color: C.muted, fontFamily: "JetBrains Mono", whiteSpace: "nowrap" }}>
+                  {new Date(l.timestamp).toLocaleString("en-IN")}
+                </div>
+              </div>
+            ))}
+          </div>
+        }
+      </Card>
+    </div>
+  );
+};
 const QAPage = () => {
   const [messages, setMessages] = useState([
     { role: "assistant", text: "Hi! Ask me anything about your regulations. e.g. 'What changed in KYC norms?' or 'Which MAPs are overdue?'" }
@@ -551,7 +615,37 @@ const DepartmentsPage = () => {
 };
 
 // ─── App Root ─────────────────────────────────────────────────────────────────
+const LoginPage = ({ onLogin }) => {
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const inp = { background: "#0f1628", border: `1px solid #1e2d4a`, borderRadius: 8, color: "#e8f0fe", padding: "10px 14px", width: "100%", fontFamily: "Space Grotesk", fontSize: 14, outline: "none", marginBottom: 12 };
+  const login = () => {
+    const user = USERS[username.toLowerCase()];
+    if (user && user.password === password) { onLogin({ username, ...user }); setError(""); }
+    else setError("Invalid credentials.");
+  };
+  return (
+    <div style={{ minHeight: "100vh", background: "#0a0e1a", display: "flex", alignItems: "center", justifyContent: "center" }}>
+      <div style={{ background: "#141c2e", border: "1px solid #1e2d4a", borderRadius: 12, padding: 40, width: 380 }}>
+        <div style={{ fontSize: 24, fontWeight: 700, color: "#00d4ff", marginBottom: 4 }}>RegPilot</div>
+        <div style={{ fontSize: 13, color: "#7b8db0", marginBottom: 28 }}>Compliance Intelligence System</div>
+        <input style={inp} placeholder="Username" value={username} onChange={e => setUsername(e.target.value)} />
+        <input style={inp} placeholder="Password" type="password" value={password} onChange={e => setPassword(e.target.value)} onKeyDown={e => e.key === "Enter" && login()} />
+        {error && <div style={{ color: "#ff4f4f", fontSize: 13, marginBottom: 12 }}>{error}</div>}
+        <button onClick={login} style={{ background: "#00d4ff", color: "#000", border: "none", borderRadius: 8, padding: "12px", width: "100%", fontSize: 14, fontWeight: 700, cursor: "pointer" }}>Login</button>
+        <div style={{ marginTop: 20, fontSize: 11, color: "#7b8db0" }}>
+          <div>Admin: admin / admin123</div>
+          <div>Compliance: compliance / comp123</div>
+          <div>IT Security: itsecurity / it123</div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 export default function App() {
+  const [user, setUser] = useState(null);
   const [page, setPage] = useState("dashboard");
   const [stats, setStats] = useState(null);
   const [conflictCount, setConflictCount] = useState(0);
@@ -566,6 +660,8 @@ export default function App() {
 
   useEffect(() => { loadStats(); }, [loadStats, refreshKey]);
 
+  if (!user) return <LoginPage onLogin={setUser} />;
+  
   const handleIngested = () => {
     setRefreshKey(k => k + 1);
     setPage("maps");
@@ -573,6 +669,10 @@ export default function App() {
 
   return (
     <>
+    <div style={{ position: "fixed", top: 12, right: 16, zIndex: 100, display: "flex", alignItems: "center", gap: 8 }}>
+        <span style={{ fontSize: 12, color: "#7b8db0" }}>{user.role} — {user.username}</span>
+        <button onClick={() => setUser(null)} style={{ background: "#1e2d4a", border: "none", color: "#7b8db0", borderRadius: 6, padding: "4px 10px", fontSize: 11, cursor: "pointer" }}>Logout</button>
+      </div>
       <style>{css}</style>
       <div style={{ display: "flex", minHeight: "100vh" }}>
         <Sidebar active={page} onChange={setPage} conflictCount={conflictCount} />
@@ -584,6 +684,7 @@ export default function App() {
             {page === "conflicts" && <ConflictsPage onCount={setConflictCount} />}
             {page === "departments" && <DepartmentsPage />}
             {page === "qa" && <QAPage />}
+            {page === "audit" && <AuditPage />}
           </div>
         </div>
       </div>
